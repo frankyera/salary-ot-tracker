@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OT &amp; Salary Tracker</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+      body {
+        font-family: "Inter", system-ui, -apple-system, sans-serif;
+      }
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
+      }
+      /* Keep numeric inputs clean across browsers */
+      input[type="number"]::-webkit-inner-spin-button,
+      input[type="number"]::-webkit-outer-spin-button {
+        opacity: 0.45;
+      }
+      input[type="number"]:hover::-webkit-inner-spin-button,
+      input[type="number"]:focus::-webkit-inner-spin-button {
+        opacity: 1;
+      }
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .animate-fade-in {
+        animation: fadeIn 180ms ease-out;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
+    <!-- Firebase Config Notice Banner -->
+    <div
+      id="config-banner"
+      class="hidden border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+      role="alert"
+    >
+      <div class="mx-auto flex max-w-7xl flex-wrap items-start gap-2.5 sm:items-center">
+        <svg
+          class="mt-0.5 h-5 w-5 shrink-0 text-amber-600 sm:mt-0"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
+          />
+        </svg>
+        <p class="flex-1 leading-snug">
+          <span class="font-semibold">Firebase configuration required:</span>
+          Replace the <code class="rounded bg-amber-100 px-1 py-0.5 text-xs font-medium">PASTE_YOUR_*</code>
+          placeholders in
+          <code class="rounded bg-amber-100 px-1 py-0.5 text-xs font-medium">src/firebase.js</code>
+          with your Firebase project credentials, and enable Email/Password Auth and Cloud Firestore.
+        </p>
+      </div>
+    </div>
+
+    <!-- Loading View -->
+    <div
+      id="loading-view"
+      class="flex min-h-screen flex-col items-center justify-center px-4"
+    >
+      <div
+        class="h-9 w-9 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600"
+        aria-label="Loading"
+      ></div>
+      <p class="mt-4 text-sm font-medium text-slate-600">Loading OT &amp; Salary Tracker…</p>
+    </div>
+
+    <!-- Auth View -->
+    <div
+      id="auth-view"
+      class="hidden min-h-screen flex-col items-center justify-center px-4 py-10"
+    >
+      <div class="w-full max-w-md animate-fade-in">
+        <!-- Brand Header -->
+        <div class="mb-7 text-center">
+          <div
+            class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/20"
+          >
+            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 6v6l4 2m5-2a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+          </div>
+          <h1 class="text-2xl font-bold tracking-tight text-slate-900">OT &amp; Salary Tracker</h1>
+          <p class="mt-1.5 text-sm text-slate-500">
+            Track 16th-to-15th payroll cycles, overtime hours, and predicted take-home pay.
+          </p>
+        </div>
+
+        <!-- Auth Card -->
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <!-- Mode Tabs -->
+          <div class="grid grid-cols-2 border-b border-slate-200 bg-slate-50/70 p-1.5" role="tablist">
+            <button
+              id="tab-login"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              class="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-indigo-700 shadow-sm transition"
+            >
+              Log In
+            </button>
+            <button
+              id="tab-signup"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              class="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition hover:text-slate-900"
+            >
+              Sign Up
+            </button>
+          </div>
+
+          <form id="auth-form" class="space-y-4 p-6" novalidate>
+            <div
+              id="auth-error"
+              class="hidden rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+              role="alert"
+            ></div>
+
+            <div id="auth-name-group" class="hidden">
+              <label for="auth-name" class="mb-1.5 block text-sm font-medium text-slate-700">
+                Display Name
+              </label>
+              <input
+                id="auth-name"
+                type="text"
+                autocomplete="name"
+                placeholder="e.g., Alex Perera"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <div>
+              <label for="auth-email" class="mb-1.5 block text-sm font-medium text-slate-700">
+                Email Address
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                autocomplete="email"
+                required
+                placeholder="you@example.com"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <div>
+              <label for="auth-password" class="mb-1.5 block text-sm font-medium text-slate-700">
+                Password
+              </label>
+              <div class="relative">
+                <input
+                  id="auth-password"
+                  type="password"
+                  autocomplete="current-password"
+                  required
+                  minlength="6"
+                  placeholder="Enter your password"
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+                <button
+                  id="toggle-password-btn"
+                  type="button"
+                  aria-label="Show password"
+                  class="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-600"
+                >
+                  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"
+                    />
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                    />
+                  </svg>
+                </button>
+              </div>
+              <p id="auth-password-hint" class="mt-1 hidden text-xs text-slate-500">
+                Minimum 6 characters.
+              </p>
+            </div>
+
+            <button
+              id="auth-submit-btn"
+              type="submit"
+              class="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span id="auth-submit-label">Log In</span>
+              <span
+                id="auth-submit-spinner"
+                class="hidden h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+              ></span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main App View -->
+    <div id="app-view" class="hidden min-h-screen flex-col">
+      <!-- Top Header -->
+      <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur-md">
+        <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <div class="flex min-w-0 items-center gap-3">
+            <div
+              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm"
+            >
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M12 6v6l4 2m5-2a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <h1 class="truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+                OT &amp; Salary Tracker
+              </h1>
+              <p id="header-greeting" class="truncate text-xs text-slate-500">Welcome back</p>
+            </div>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-2">
+            <div
+              id="user-avatar"
+              class="hidden h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700 sm:flex"
+              aria-hidden="true"
+            >
+              U
+            </div>
+            <button
+              id="open-profile-btn"
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 sm:text-sm"
+            >
+              <svg class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+                />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span class="hidden sm:inline">Profile</span>
+            </button>
+            <button
+              id="signout-btn"
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 sm:text-sm"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+                />
+              </svg>
+              <span class="hidden sm:inline">Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Workspace -->
+      <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <!-- Payroll Cycle Selector Card -->
+        <section
+          class="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+          aria-label="Payroll Cycle Selector"
+        >
+          <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <!-- Cycle Controls -->
+            <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              <div class="flex items-center gap-1.5">
+                <button
+                  id="prev-cycle-btn"
+                  type="button"
+                  aria-label="Previous payroll cycle"
+                  class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+
+                <label for="cycle-month" class="sr-only">Month</label>
+                <select
+                  id="cycle-month"
+                  class="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                ></select>
+
+                <label for="cycle-year" class="sr-only">Year</label>
+                <select
+                  id="cycle-year"
+                  class="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                ></select>
+
+                <button
+                  id="next-cycle-btn"
+                  type="button"
+                  aria-label="Next payroll cycle"
+                  class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <span
+                  id="cycle-range-badge"
+                  class="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700"
+                >
+                  —
+                </span>
+                <span
+                  id="cycle-status-pill"
+                  class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600"
+                >
+                  Loading…
+                </span>
+              </div>
+            </div>
+
+            <!-- Save Action -->
+            <div class="flex flex-wrap items-center gap-3">
+              <button
+                id="save-cycle-btn"
+                type="button"
+                class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              >
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+                <span data-save-label>Save Cycle</span>
+                <span
+                  data-save-spinner
+                  class="hidden h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                ></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Status Feedback Line -->
+          <div
+            id="save-feedback"
+            class="mt-3 hidden rounded-xl px-3.5 py-2 text-xs font-medium sm:text-sm"
+            role="status"
+            aria-live="polite"
+          ></div>
+        </section>
+
+        <!-- Main Responsive 2-Column Layout -->
+        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          <!-- Left: Daily OT Logging Grid -->
+          <section
+            class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-7 xl:col-span-8"
+            aria-label="Daily OT Logging Grid"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 sm:px-5">
+              <div>
+                <h2 class="text-sm font-semibold text-slate-900 sm:text-base">Daily OT Logging</h2>
+                <p id="grid-subtitle" class="text-xs text-slate-500">
+                  H.MM format (e.g., 1.30 = 1h 30m, 0.20 = 20m). Empty fields count as 0:00.
+                </p>
+              </div>
+              <div class="flex items-center gap-3 text-xs text-slate-500">
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="h-2.5 w-2.5 rounded-sm border border-amber-300 bg-amber-100"></span>
+                  Weekend
+                </span>
+                <span id="logged-days-badge" class="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700 tabular-nums">
+                  0 days logged
+                </span>
+              </div>
+            </div>
+
+            <!-- Cycle Loading Overlay -->
+            <div id="grid-loading" class="hidden items-center justify-center py-16">
+              <div class="flex items-center gap-3 text-sm text-slate-500">
+                <div class="h-5 w-5 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600"></div>
+                <span>Loading cycle data…</span>
+              </div>
+            </div>
+
+            <!-- Responsive Table -->
+            <div id="grid-table-wrapper" class="overflow-x-auto">
+              <table class="w-full min-w-[340px] border-collapse text-left">
+                <thead>
+                  <tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <th scope="col" class="px-4 py-3 sm:px-5">Date</th>
+                    <th scope="col" class="w-32 px-3 py-3 text-right sm:w-40 sm:px-4">
+                      Normal OT
+                      <span class="block text-[10px] font-medium normal-case tracking-normal text-slate-400">H.MM format</span>
+                    </th>
+                    <th scope="col" class="w-32 px-3 py-3 text-right sm:w-40 sm:px-5">
+                      Double OT
+                      <span class="block text-[10px] font-medium normal-case tracking-normal text-slate-400">H.MM format</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody id="ot-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                <tfoot>
+                  <tr class="border-t-2 border-slate-200 bg-slate-50 text-sm font-semibold text-slate-900">
+                    <td class="px-4 py-3 sm:px-5">
+                      Cycle Totals
+                      <span class="ml-1 text-xs font-normal text-slate-500">(H:MM)</span>
+                    </td>
+                    <td id="table-total-normal" class="px-3 py-3 text-right text-indigo-700 tabular-nums sm:px-4">
+                      0:00
+                    </td>
+                    <td id="table-total-double" class="px-3 py-3 text-right text-indigo-700 tabular-nums sm:px-5">
+                      0:00
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <!-- Bottom Convenience Bar -->
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-3 sm:px-5">
+              <p class="text-xs text-slate-500">
+                Tip: Press <kbd class="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-sans text-[11px] font-medium text-slate-600">Ctrl+S</kbd> to save.
+              </p>
+              <button
+                id="save-cycle-btn-bottom"
+                type="button"
+                class="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+              >
+                <span data-save-label>Save Cycle</span>
+                <span
+                  data-save-spinner
+                  class="hidden h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                ></span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Right: Sticky Live Summary & Cycle Snapshot -->
+          <aside class="space-y-5 lg:sticky lg:top-20 lg:col-span-5 xl:col-span-4" aria-label="Live Salary Summary">
+            <!-- Predicted Salary Hero Card -->
+            <div
+              class="overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-md shadow-emerald-600/15"
+            >
+              <p class="text-xs font-semibold uppercase tracking-wider text-emerald-100">
+                Predicted Salary
+              </p>
+              <p id="summary-predicted-salary" class="mt-1.5 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+                0.00
+              </p>
+              <p class="mt-2.5 border-t border-white/20 pt-2.5 text-xs leading-relaxed text-emerald-50 tabular-nums">
+                Basic (<span id="formula-basic">0.00</span>) + Allowance (<span id="formula-allowance">0.00</span>) + OT (<span id="formula-ot">0.00</span>) − Deductions (<span id="formula-deductions">0.00</span>)
+              </p>
+            </div>
+
+            <!-- OT Breakdown Card -->
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 class="mb-3.5 text-sm font-semibold text-slate-900">Overtime Breakdown</h2>
+              <div class="space-y-3 text-sm">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <p class="font-medium text-slate-800">Normal OT</p>
+                    <p class="text-xs text-slate-500 tabular-nums">
+                      <span id="summary-normal-hrs">0:00</span> (H:MM) × <span id="summary-normal-rate">0.00</span>/hr
+                    </p>
+                  </div>
+                  <p id="summary-normal-amount" class="font-semibold text-slate-900 tabular-nums">
+                    0.00
+                  </p>
+                </div>
+
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <p class="font-medium text-slate-800">Double OT</p>
+                    <p class="text-xs text-slate-500 tabular-nums">
+                      <span id="summary-double-hrs">0:00</span> (H:MM) × <span id="summary-double-rate">0.00</span>/hr
+                    </p>
+                  </div>
+                  <p id="summary-double-amount" class="font-semibold text-slate-900 tabular-nums">
+                    0.00
+                  </p>
+                </div>
+
+                <div class="flex items-center justify-between border-t border-slate-200 pt-3">
+                  <p class="font-semibold text-slate-900">Total OT Amount</p>
+                  <p id="summary-total-ot" class="text-base font-bold text-indigo-700 tabular-nums">
+                    0.00
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Editable Cycle Snapshot Card -->
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div class="mb-1 flex items-center justify-between gap-2">
+                <h2 class="text-sm font-semibold text-slate-900">Cycle Compensation</h2>
+                <button
+                  id="apply-defaults-btn"
+                  type="button"
+                  class="text-xs font-medium text-indigo-600 transition hover:text-indigo-800 hover:underline"
+                >
+                  Apply profile defaults
+                </button>
+              </div>
+              <p class="mb-4 text-xs text-slate-500">
+                Snapshotted for this cycle only. Edits here will not affect profile defaults or other months.
+              </p>
+
+              <div class="space-y-3">
+                <div>
+                  <label for="cycle-basic-salary" class="mb-1 block text-xs font-medium text-slate-700">
+                    Basic Salary
+                  </label>
+                  <input
+                    id="cycle-basic-salary"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputmode="decimal"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+
+                <div>
+                  <label for="cycle-allowance" class="mb-1 block text-xs font-medium text-slate-700">
+                    Allowance
+                  </label>
+                  <input
+                    id="cycle-allowance"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputmode="decimal"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+
+                <div>
+                  <label for="cycle-deductions" class="mb-1 block text-xs font-medium text-slate-700">
+                    Deductions
+                  </label>
+                  <input
+                    id="cycle-deductions"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputmode="decimal"
+                    class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
+                  <div>
+                    <label for="cycle-normal-rate" class="mb-1 block text-xs font-medium text-slate-700">
+                      Normal OT Rate / hr
+                    </label>
+                    <input
+                      id="cycle-normal-rate"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputmode="decimal"
+                      class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+                  <div>
+                    <label for="cycle-double-rate" class="mb-1 block text-xs font-medium text-slate-700">
+                      Double OT Rate / hr
+                    </label>
+                    <input
+                      id="cycle-double-rate"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputmode="decimal"
+                      class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <!-- Profile Settings Modal -->
+    <div
+      id="profile-modal"
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="profile-modal-title"
+    >
+      <div class="max-h-[90vh] w-full max-w-lg animate-fade-in overflow-y-auto rounded-2xl bg-white shadow-xl">
+        <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 id="profile-modal-title" class="text-base font-bold text-slate-900">
+              Profile Settings &amp; Defaults
+            </h2>
+            <p class="mt-0.5 text-xs text-slate-500">
+              Used for new unsaved cycles. Existing saved months keep their own snapshots.
+            </p>
+          </div>
+          <button
+            id="close-profile-btn"
+            type="button"
+            aria-label="Close profile settings"
+            class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+          >
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <form id="profile-form" class="space-y-4 p-5" novalidate>
+          <div
+            id="profile-feedback"
+            class="hidden rounded-xl px-3.5 py-2.5 text-sm"
+            role="status"
+            aria-live="polite"
+          ></div>
+
+          <div>
+            <label for="profile-display-name" class="mb-1 block text-sm font-medium text-slate-700">
+              Display Name
+            </label>
+            <input
+              id="profile-display-name"
+              type="text"
+              placeholder="Your name"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label for="profile-basic-salary" class="mb-1 block text-sm font-medium text-slate-700">
+                Basic Salary
+              </label>
+              <input
+                id="profile-basic-salary"
+                type="number"
+                min="0"
+                step="0.01"
+                inputmode="decimal"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <div>
+              <label for="profile-fixed-allowance" class="mb-1 block text-sm font-medium text-slate-700">
+                Fixed Allowance
+              </label>
+              <input
+                id="profile-fixed-allowance"
+                type="number"
+                min="0"
+                step="0.01"
+                inputmode="decimal"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <div class="sm:col-span-2">
+              <label for="profile-default-deductions" class="mb-1 block text-sm font-medium text-slate-700">
+                Default Deductions
+              </label>
+              <input
+                id="profile-default-deductions"
+                type="number"
+                min="0"
+                step="0.01"
+                inputmode="decimal"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <div>
+              <label for="profile-normal-ot-rate" class="mb-1 block text-sm font-medium text-slate-700">
+                Normal OT Rate (per hr)
+              </label>
+              <input
+                id="profile-normal-ot-rate"
+                type="number"
+                min="0"
+                step="0.01"
+                inputmode="decimal"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <div>
+              <label for="profile-double-ot-rate" class="mb-1 block text-sm font-medium text-slate-700">
+                Double OT Rate (per hr)
+              </label>
+              <input
+                id="profile-double-ot-rate"
+                type="number"
+                min="0"
+                step="0.01"
+                inputmode="decimal"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
+            <button
+              id="cancel-profile-btn"
+              type="button"
+              class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              id="save-profile-btn"
+              type="submit"
+              class="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span id="save-profile-label">Save Defaults</span>
+              <span
+                id="save-profile-spinner"
+                class="hidden h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+              ></span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Reusable Confirmation Modal -->
+    <div
+      id="confirm-modal"
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-modal-title"
+    >
+      <div class="w-full max-w-sm animate-fade-in rounded-2xl bg-white p-5 shadow-xl">
+        <h3 id="confirm-modal-title" class="text-base font-bold text-slate-900">Confirm Action</h3>
+        <p id="confirm-modal-message" class="mt-2 text-sm text-slate-600"></p>
+        <div class="mt-5 flex items-center justify-end gap-2.5">
+          <button
+            id="confirm-cancel-btn"
+            type="button"
+            class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+          <button
+            id="confirm-ok-btn"
+            type="button"
+            class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
+          >
+            Continue
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
